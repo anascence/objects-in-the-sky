@@ -36,6 +36,9 @@ uniform int uRedshift;        // 1: full relativistic g, 0: emitter-frame colour
 
 uniform sampler2D uBlackbody;
 uniform sampler2D uNoise;
+#ifdef AA_PASS
+uniform sampler2D uPrev;
+#endif
 uniform vec2 uBBLogT;         // log10 T range of the table
 uniform int uSkyMode;         // 0 stars, 1 coordinate grid, 2 black
 uniform float uStarDensity;
@@ -134,7 +137,7 @@ vec4 diskEmission(float r, float phi, float L, float gCam) {
 
   vec3 col = blackbody(Tobs, uDiskLogYRef) * dens;
   float edge = smoothstep(uDiskOut, uDiskOut * 0.75, r) * smoothstep(uDiskIn, uDiskIn * 1.04, r);
-  float alpha = clamp(uDiskOpacity * edge * mix(1.0, smoothstep(0.1, 0.7, dens), uDiskTurb), 0.0, 1.0);
+  float alpha = clamp(uDiskOpacity * edge, 0.0, 1.0);
   return vec4(col * edge, alpha);
 }
 
@@ -219,65 +222,55 @@ State addScaled(State a, State b, float f) {
   return State(a.u + b.u * f, a.vu + b.vu * f, a.s + b.s * f, a.v + b.v * f, a.pha + b.pha * f);
 }
 
-// ---------------------------------------------------------------- main
-void main() {
-  float a = uSpin;
-  float a2 = a * a;
-  vec2 ndc = gl_FragCoord.xy / uResolution * 2.0 - 1.0;
-  float aspect = uResolution.x / uResolution.y;
+struct CamFrame {
+  float a, a2, u0, s0, c0, sp0, cp0;
+  float lapse, omegaFD, varpi, sqrtSigDel, sqrtSig, D0;
+  float uH, uPh, aspect;
+  vec3 dir0;
+};
 
+vec3 traceRay(vec2 fragCoord, CamFrame cam, out int fate, out int crossings, out int steps) {
+  vec2 ndc = fragCoord / uResolution * 2.0 - 1.0;
   // Local direction in the camera's ZAMO frame, components (r, theta, phi):
   // forward = -e_r, up = -e_theta (towards +spin axis), right = +e_phi.
-  vec3 n = normalize(vec3(-1.0, -ndc.y * uTanHalfFov, ndc.x * aspect * uTanHalfFov));
-
-  float r0 = uCam.x;
-  float th0 = uCam.y;
-  float ph0 = uCam.z;
-  float s0 = sin(th0), c0 = cos(th0);
-  float sp0 = sin(ph0), cp0 = cos(ph0);
-  float sig = r0 * r0 + a2 * c0 * c0;
-  float del = r0 * r0 - 2.0 * r0 + a2;
-  float A = (r0 * r0 + a2) * (r0 * r0 + a2) - a2 * del * s0 * s0;
-  float lapse = sqrt(sig * del / A);
-  float omegaFD = 2.0 * a * r0 / A;
-  float varpi = sqrt(A / sig) * s0;
+  vec3 n = normalize(vec3(-1.0, -ndc.y * uTanHalfFov, ndc.x * cam.aspect * uTanHalfFov));
 
   // Photon with unit locally-measured energy, rescaled so E_inf = 1.
-  float Eraw = lapse + omegaFD * varpi * n.z;
-  float L = varpi * n.z / Eraw;
+  float Eraw = cam.lapse + cam.omegaFD * cam.varpi * n.z;
+  float L = cam.varpi * n.z / Eraw;
   float gCam = 1.0 / Eraw;
-  float pr0 = sqrt(sig / del) * n.x / Eraw;
-  float pth0 = sqrt(sig) * n.y / Eraw;
+  float pr0 = cam.sqrtSigDel * n.x / Eraw;
+  float pth0 = cam.sqrtSig * n.y / Eraw;
 
   // Convert to singularity-free Mino-time (u, vu, s, v, pha) representation.
-  float u0 = 1.0 / r0;
-  float vu0 = -(1.0 - 2.0 * u0 + a2 * u0 * u0) * pr0;
-  vec3 dir0 = vec3(s0 * cp0, c0, s0 * sp0);
-  float lOverS = L / max(s0, 1e-12);
-  vec3 vel0 = vec3(c0 * cp0 * pth0 - lOverS * sp0, -s0 * pth0, c0 * sp0 * pth0 + lOverS * cp0);
-  float C0 = dot(vel0, vel0) - a2 * dir0.y * dir0.y; // = Q_C + L^2
-  float K = C0 + a2 - 2.0 * a * L;                   // = Q_C + (L - a)^2
-  float c2 = a * (a - L);
+  float vu0 = -cam.D0 * pr0;
+  float lOverS = L / max(cam.s0, 1e-12);
+  vec3 vel0 = vec3(
+    cam.c0 * cam.cp0 * pth0 - lOverS * cam.sp0,
+    -cam.s0 * pth0,
+    cam.c0 * cam.sp0 * pth0 + lOverS * cam.cp0
+  );
+  float C0 = dot(vel0, vel0) - cam.a2 * cam.dir0.y * cam.dir0.y; // = Q_C + L^2
+  float K = C0 + cam.a2 - 2.0 * cam.a * L;                       // = Q_C + (L - a)^2
+  float c2 = cam.a * (cam.a - L);
 
-  RayConsts rc = RayConsts(2.0 * c2 - K, 3.0 * K, 2.0 * (c2 * c2 - a2 * K), C0, a, a2, L);
-  State st = State(u0, vu0, dir0, vel0, 0.0);
-
-  float uH = 1.0 / (uRH + 0.005);
-  float uPh = 1.0 / uRPhoton;
-  float omegaS = sqrt(max(C0 + a2, 0.1));
+  RayConsts rc = RayConsts(2.0 * c2 - K, 3.0 * K, 2.0 * (c2 * c2 - cam.a2 * K), C0, cam.a, cam.a2, L);
+  State st = State(cam.u0, vu0, cam.dir0, vel0, 0.0);
+  float omegaS = sqrt(max(C0 + cam.a2, 0.1));
 
   vec3 col = vec3(0.0);
   float trans = 1.0;
-  int fate = 0; // 0 undetermined, 1 captured, 2 escaped
+  fate = 0; // 0 undetermined, 1 captured, 2 escaped, 3 opaque disk
+  crossings = 0;
+  steps = 0;
   vec3 escDir = vec3(0.0);
-  int steps = 0;
 
   for (int i = 0; i < uMaxSteps; i++) {
     steps++;
     State k1 = derivs(st, rc);
     float rateR = abs(st.vu) / (st.u + 0.05)
                 + sqrt(max(abs(rc.A1) + st.u * (2.0 * rc.A2 + 3.0 * st.u * abs(rc.A3)), 0.1));
-    float rateH = st.vu > 0.0 ? st.vu / max(uH - st.u, 1e-4) : 0.0;
+    float rateH = st.vu > 0.0 ? st.vu / max(cam.uH - st.u, 1e-4) : 0.0;
     float h = uStepScale / max(omegaS, max(rateR, rateH));
 
     State k2 = derivs(addScaled(st, k1, 0.5 * h), rc);
@@ -295,6 +288,7 @@ void main() {
 
     // Equatorial plane is simply s.y == 0.
     if (uDiskOn == 1 && st.s.y * ns.s.y < 0.0) {
+      crossings++;
       float t = st.s.y / (st.s.y - ns.s.y);
       for (int j = 0; j < 3; j++) {
         float sy = hermite(st.s.y, st.v.y, ns.s.y, ns.v.y, h, t);
@@ -309,7 +303,7 @@ void main() {
         vec4 e = diskEmission(1.0 / uc, atan(szc, sxc) + phac, L, gCam);
         col += trans * e.rgb * e.a;
         trans *= 1.0 - e.a;
-        if (trans < 0.003) { fate = 1; break; }
+        if (trans < 0.003) { fate = 3; break; }
       }
     }
 
@@ -335,11 +329,62 @@ void main() {
     }
 
     st = ns;
-    if (st.u >= uH || (st.u > uPh && st.vu > 0.0)) { fate = 1; break; }
+    if (st.u >= cam.uH || (st.u > cam.uPh && st.vu > 0.0)) { fate = 1; break; }
   }
 
   if (fate == 2) col += trans * skyColor(escDir, gCam);
+  return col;
+}
+
+// ---------------------------------------------------------------- main
+void main() {
+#ifdef AA_PASS
+  vec4 prev = texelFetch(uPrev, ivec2(gl_FragCoord.xy), 0);
+  if (prev.a < 0.5) {
+    outColor = vec4(prev.rgb, 1.0);
+    return;
+  }
+#endif
+
+  float a = uSpin, a2 = a * a;
+  float r0 = uCam.x, th0 = uCam.y, ph0 = uCam.z;
+  float s0 = sin(th0), c0 = cos(th0), sp0 = sin(ph0), cp0 = cos(ph0);
+  float sig = r0 * r0 + a2 * c0 * c0;
+  float del = r0 * r0 - 2.0 * r0 + a2;
+  float A = (r0 * r0 + a2) * (r0 * r0 + a2) - a2 * del * s0 * s0;
+  float u0 = 1.0 / r0;
+
+  CamFrame cam = CamFrame(
+    a, a2, u0, s0, c0, sp0, cp0,
+    sqrt(sig * del / A), 2.0 * a * r0 / A, sqrt(A / sig) * s0,
+    sqrt(sig / del), sqrt(sig), 1.0 - 2.0 * u0 + a2 * u0 * u0,
+    1.0 / (uRH + 0.005), 1.0 / uRPhoton, uResolution.x / uResolution.y,
+    vec3(s0 * cp0, c0, s0 * sp0)
+  );
+
+#ifdef AA_PASS
+  // 4 rotated-grid subpixel rays averaged with the center ray from pass 1.
+  const vec2 AA_OFFSETS[4] = vec2[4](
+    vec2(-0.38,  0.14),
+    vec2(-0.14, -0.38),
+    vec2( 0.14,  0.38),
+    vec2( 0.38, -0.14)
+  );
+  vec3 col = prev.rgb;
+  int f, c, st;
+  for (int si = 0; si < 4; si++) {
+    col += traceRay(gl_FragCoord.xy + AA_OFFSETS[si], cam, f, c, st);
+  }
+  outColor = vec4(col * 0.2, 1.0);
+#else
+  int fate, crossings, steps;
+  vec3 col = traceRay(gl_FragCoord.xy, cam, fate, crossings, steps);
+  float captured = fate == 1 ? 1.0 : 0.0;
+  bool needAA = (uDebugSteps == 0) && (
+    (fwidth(captured) > 0.0) || (crossings >= 3) || (steps >= 30)
+  );
   if (uDebugSteps == 1) col = vec3(float(steps) / 30.0, float(steps) / 100.0, fate == 0 ? 1.0 : 0.0);
-  if (uDebugSteps == 2) col = vec3(float(steps), 0.0, fate == 0 ? 1000.0 : 0.0);
-  outColor = vec4(col, 1.0);
+  if (uDebugSteps == 2) col = vec3(float(steps), needAA ? 1.0 : 0.0, fate == 0 ? 1000.0 : 0.0);
+  outColor = vec4(col, needAA ? 1.0 : 0.0);
+#endif
 }

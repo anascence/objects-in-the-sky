@@ -27,9 +27,10 @@ const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPr
 if (!gl) fail('WebGL2 is not available in this browser.');
 if (!gl.getExtension('EXT_color_buffer_float')) fail('This GPU/browser cannot render to floating-point targets (EXT_color_buffer_float).');
 
-let tracer, down, up, composite;
+let tracer, tracerAA, down, up, composite;
 try {
   tracer = createProgram(gl, vertSrc, traceSrc);
+  tracerAA = createProgram(gl, vertSrc, traceSrc.replace('#version 300 es\n', '#version 300 es\n#define AA_PASS\n'));
   down = createProgram(gl, vertSrc, downSrc);
   up = createProgram(gl, vertSrc, upSrc);
   composite = createProgram(gl, vertSrc, compositeSrc);
@@ -104,6 +105,7 @@ function updateDerived() {
 updateDerived();
 
 // ---------------------------------------------------------------- targets
+let hdrRaw = null;
 let hdr = null;
 let mips = [];
 let canvasW = 0, canvasH = 0;
@@ -119,8 +121,10 @@ function resize() {
     canvas.height = canvasH = h;
   }
   if (hdr && hdr.width === rw && hdr.height === rh) return;
+  hdrRaw?.dispose();
   hdr?.dispose();
   mips.forEach((m) => m.dispose());
+  hdrRaw = createTarget(gl, rw, rh);
   hdr = createTarget(gl, rw, rh);
   mips = [];
   let mw = rw, mh = rh;
@@ -318,7 +322,7 @@ function renderFrame(now) {
   gl.bindTexture(gl.TEXTURE_2D, bbTexture);
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D, noiseTexture);
-  tracer.use({
+  const traceUniforms = {
     uResolution: [hdr.width, hdr.height],
     uTime: simTime,
     uSpin: d.a,
@@ -349,7 +353,15 @@ function renderFrame(now) {
     uMilkyWay: params.milkyWay,
     uPixelAngle: (2 * Math.tan(fovRad / 2)) / hdr.height,
     uDebugSteps: window.__bh?.debugSteps | 0,
-  });
+  };
+  tracer.use(traceUniforms);
+  drawFullscreen(hdrRaw);
+
+  // Pass 2: 4 extra rotated-grid subpixel rays only on shadow-edge / n>=2
+  // photon-ring pixels flagged in hdrRaw.a (~0.1-1% of the screen).
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D, hdrRaw.tex);
+  tracerAA.use({ ...traceUniforms, uPrev: 2 });
   drawFullscreen(hdr);
 
   // Bloom: progressive downsample, then tent upsample with additive blending.
