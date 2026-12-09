@@ -363,25 +363,26 @@ void main() {
   );
 
 #ifdef AA_PASS
-  // 4 rotated-grid subpixel rays averaged with the center ray from pass 1.
-  const vec2 AA_OFFSETS[4] = vec2[4](
-    vec2(-0.38,  0.14),
-    vec2(-0.14, -0.38),
-    vec2( 0.14,  0.38),
-    vec2( 0.38, -0.14)
-  );
-  vec3 col = prev.rgb;
+  // 4x4 rotated-grid supersampling (16 total rays) on flagged shadow-edge /
+  // n>=2 photon-ring pixels (~0.1-1% of the screen), eliminating sub-pixel
+  // beading even on ultra-thin (~0.1-0.3 px) higher-order photon rings.
+  vec3 col = vec3(0.0);
   int f, c, st;
-  for (int si = 0; si < 4; si++) {
-    col += traceRay(gl_FragCoord.xy + AA_OFFSETS[si], cam, f, c, st);
+  const float CA = 0.9701425, SA = 0.2425356; // atan(1/4) rotated grid
+  for (int iy = 0; iy < 4; iy++) {
+    for (int ix = 0; ix < 4; ix++) {
+      vec2 g = vec2((float(ix) - 1.5) * 0.25, (float(iy) - 1.5) * 0.25);
+      vec2 off = vec2(g.x * CA - g.y * SA, g.x * SA + g.y * CA);
+      col += traceRay(gl_FragCoord.xy + off, cam, f, c, st);
+    }
   }
-  outColor = vec4(col * 0.2, 1.0);
+  outColor = vec4(col * 0.0625, 1.0);
 #else
   int fate, crossings, steps;
   vec3 col = traceRay(gl_FragCoord.xy, cam, fate, crossings, steps);
   float captured = fate == 1 ? 1.0 : 0.0;
   bool needAA = (uDebugSteps == 0) && (
-    (fwidth(captured) > 0.0) || (crossings >= 3) || (steps >= 30)
+    (fwidth(captured) > 0.0) || (crossings >= 2 && steps >= 28) || (crossings >= 3) || (steps >= 30)
   );
   if (uDebugSteps == 1) col = vec3(float(steps) / 30.0, float(steps) / 100.0, fate == 0 ? 1.0 : 0.0);
   if (uDebugSteps == 2) col = vec3(float(steps), needAA ? 1.0 : 0.0, fate == 0 ? 1000.0 : 0.0);
