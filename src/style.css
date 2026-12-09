@@ -20,9 +20,29 @@ html, body {
   cursor: grabbing;
 }
 
-#hud {
+.atlas-return {
   position: fixed;
   top: 12px;
+  left: 12px;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  color: #e8edf5;
+  background: #101520;
+  border: 1px solid #394150;
+  border-radius: 6px;
+  font-size: 11px;
+  text-decoration: none;
+}
+
+.atlas-return:hover, .atlas-return:focus-visible {
+  background: #242f41;
+}
+
+#hud {
+  position: fixed;
+  top: 60px;
   left: 12px;
   padding: 10px 14px;
   color: #cfd6e4;

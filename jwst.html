@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en" data-type="software">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#090c12" />
+    <meta name="description" content="Follow a physics-based Sun–Earth L2 halo orbit and inspect the deployed James Webb Space Telescope in 3D." />
+    <title>James Webb Space Telescope — Objects in the Sky</title>
+    <link rel="icon" href="/orbit-mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/site.css" />
+    <link rel="stylesheet" href="/src/jwst/webb.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="skip-link" href="#main">Skip to content</a>
+        <a class="brand" href="/"><img src="/orbit-mark.svg" alt="" />Objects in the Sky</a>
+        <nav aria-label="Simulations"><a href="/backhole">Kerr</a><a href="/jwst" aria-current="page">Webb</a></nav>
+      </div>
+    </header>
+    <main class="webb-main" id="main">
+      <div class="wrap webb-intro" data-enter>
+        <p class="eyebrow"><span class="index-dot"></span>02 / Orbital mechanics</p>
+        <h1>James Webb Space Telescope</h1>
+        <p>Follow Webb around Sun–Earth L2, or rotate the deployed observatory to see how it works.</p>
+      </div>
+      <div class="webb-workspace">
+        <section id="webb-stage" class="view-frame" aria-label="Interactive simulation">
+          <div class="mode-bar">
+            <div class="view-select" role="group" aria-label="Simulation view">
+              <button type="button" data-view="telescope" aria-pressed="true" disabled>Spacecraft</button>
+              <button type="button" data-view="orbit" aria-pressed="false" disabled>Halo orbit</button>
+            </div>
+            <div class="camera-tools" role="group" aria-label="Camera controls">
+              <button id="viewer-details" class="quiet-button" type="button" aria-expanded="false" aria-controls="webb-details">Inspect parts</button>
+              <button id="spin" class="quiet-button" type="button" aria-pressed="false" disabled>Auto-rotate</button>
+              <button id="reset-camera" class="quiet-button" type="button" disabled>Reset camera</button>
+              <button id="fullscreen" class="quiet-button" type="button" hidden>Fullscreen</button>
+            </div>
+          </div>
+          <div id="webb-viewport">
+            <div id="webb-status" class="webb-status">
+              <p id="webb-message" role="status">Loading the 3D spacecraft…</p>
+              <button id="model-retry" class="quiet-button" type="button" hidden>Retry model download</button>
+            </div>
+            <noscript><p class="webb-status">Enable JavaScript to run the 3D simulation.</p></noscript>
+            <div id="orbit-labels" aria-hidden="true" hidden>
+              <span class="scene-label label-earth" data-label="earth">Earth</span>
+              <span class="scene-label label-sun" data-label="sun">← Sunward</span>
+              <span class="scene-label label-l2" data-label="l2">L2</span>
+              <span class="scene-label label-webb" data-label="webb">Webb</span>
+            </div>
+            <span id="frame-label" class="frame-label" hidden>3D model · NASA Goddard</span>
+          </div>
+          <div class="timeline" id="timeline" hidden>
+            <button type="button" class="quiet-button" id="playback" disabled>Pause</button>
+            <label class="scrubber" for="phase"><span>Orbit day <output id="orbit-day">—</output></span>
+              <input id="phase" type="range" min="0" max="1" step="0.001" value="0" disabled />
+            </label>
+            <label class="speed-label" for="speed">Speed
+              <select id="speed" disabled>
+                <option value="1">1 day/s</option>
+                <option value="5" selected>5 days/s</option>
+                <option value="20">20 days/s</option>
+              </select>
+            </label>
+          </div>
+          <div class="viewport-footer">
+            <span id="camera-help">Drag to rotate · click then scroll or pinch to zoom · arrow keys and +/− when focused</span>
+          </div>
+        <aside class="webb-sidebar" id="webb-details" hidden>
+          <section id="orbit-panel" aria-labelledby="orbit-heading" hidden>
+            <p class="eyebrow">Trajectory</p>
+            <h2 id="orbit-heading">Sun–Earth L2</h2>
+            <p>Webb orbits the Sun while looping around L2, on the far side of Earth from the Sun.</p>
+            <dl class="orbit-stats">
+              <div><dt>Earth to L2</dt><dd id="distance-earth-l2">—</dd></div>
+              <div><dt>Webb to Earth</dt><dd id="distance-earth-webb">—</dd></div>
+              <div><dt>Webb to L2</dt><dd id="distance-l2-webb">—</dd></div>
+              <div><dt>Model period</dt><dd id="orbit-period">—</dd></div>
+            </dl>
+            <p class="scale-note">The path is to scale; markers are enlarged. NASA quotes about 168 days for Webb’s actual halo orbit.</p>
+          </section>
+          <section id="parts-panel" aria-labelledby="parts-heading">
+            <p class="eyebrow">Engineering</p>
+            <h2 id="parts-heading">The observatory</h2>
+            <p>Select a component to inspect it. The model shows Webb after deployment.</p>
+            <div class="part-list" role="group" aria-label="Spacecraft components">
+              <button type="button" data-part="primary" aria-pressed="false" disabled>Primary mirror</button>
+              <button type="button" data-part="secondary" aria-pressed="false" disabled>Secondary mirror</button>
+              <button type="button" data-part="sunshield" aria-pressed="false" disabled>Sunshield</button>
+              <button type="button" data-part="instruments" aria-pressed="false" disabled>Science instruments</button>
+              <button type="button" data-part="bus" aria-pressed="false" disabled>Spacecraft bus</button>
+            </div>
+            <p class="part-description" id="part-description" aria-live="polite">The sunshield separates the warm spacecraft bus from the cold optics and instruments.</p>
+          </section>
+        </aside>
+        </section>
+      </div>
+      <section class="wrap webb-notes" aria-labelledby="model-title">
+        <h2 id="model-title">What the model includes</h2>
+        <p>The orbit is integrated numerically in the Sun–Earth circular restricted three-body problem, using Newtonian gravity in a rotating frame. It represents the geometry of a Webb-like halo orbit; it is not live spacecraft tracking. The real trajectory also responds to the Moon, other perturbations, and scheduled stationkeeping burns.</p>
+        <p>The deployed spacecraft uses <a href="https://science.nasa.gov/3d-resources/james-webb-space-telescope-a/">NASA Goddard’s 3D model</a>, optimized for interactive viewing. See NASA’s <a href="https://science.nasa.gov/mission/webb/science-overview/science-explainers/telescope-overview/">orbit and telescope overview</a> and <a href="https://science.nasa.gov/mission/webb/spacecraftoverview/">observatory specifications</a>.</p>
+      </section>
+    </main>
+    <footer class="wrap site-footer"><a href="/">← All simulations</a><a href="https://science.nasa.gov/3d-resources/james-webb-space-telescope-a/">3D model: NASA Goddard</a></footer>
+    <script type="module" src="/src/jwst/main.js"></script>
+  </body>
+</html>

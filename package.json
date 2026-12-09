@@ -1,7 +1,7 @@
 {
   "name": "blackhole",
   "version": "1.0.0",
-  "description": "Real-time GPU ray tracer for a spinning (Kerr) black hole with a relativistic accretion disk",
+  "description": "Interactive Kerr black hole and James Webb Space Telescope simulations",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,6 +14,7 @@
     "vite": "^8.4.2"
   },
   "dependencies": {
-    "lil-gui": "^0.21.0"
+    "lil-gui": "^0.21.0",
+    "three": "^0.187.0"
   }
 }

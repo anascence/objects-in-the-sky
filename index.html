@@ -1,15 +1,73 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-type="software">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Kerr Black Hole — relativistic ray tracer</title>
-    <link rel="stylesheet" href="/src/style.css" />
+    <meta name="page-type" content="software" />
+    <meta name="site-kind" content="software" />
+    <meta name="theme-color" content="#090c12" />
+    <meta name="description" content="Two interactive space simulations: trace light around a spinning black hole and follow the James Webb Space Telescope around Sun–Earth L2." />
+    <meta property="og:title" content="Objects in the Sky" />
+    <meta property="og:description" content="An interactive atlas of a Kerr black hole and the James Webb Space Telescope." />
+    <meta property="og:image" content="/media/carina.webp" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <title>Objects in the Sky — Space Simulations</title>
+    <link rel="icon" href="/orbit-mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/site.css" />
   </head>
-  <body>
-    <canvas id="view"></canvas>
-    <div id="hud"></div>
-    <pre id="error" hidden></pre>
-    <script type="module" src="/src/main.js"></script>
+  <body class="atlas-home">
+    <header class="site-header nav">
+      <div class="wrap header-inner">
+        <a class="skip-link" href="#main">Skip to content</a>
+        <a class="brand nav__logo" href="/" aria-current="page"><img src="/orbit-mark.svg" alt="" />Objects in the Sky</a>
+        <nav aria-label="Simulations"><a href="/backhole">Kerr</a><a href="/jwst">Webb</a></nav>
+      </div>
+    </header>
+    <main id="main">
+      <section class="atlas-hero hero" data-enter>
+        <img class="hero-image" src="/media/carina.webp" alt="" fetchpriority="high" />
+        <div class="wrap hero-inner">
+          <div class="hero-copy">
+            <p class="eyebrow"><span class="index-dot"></span>The simulation atlas</p>
+            <h1>Objects in<br />the sky.</h1>
+            <p class="hero__lead">Trace light around a spinning black hole. Follow the James Webb Space Telescope through one orbit around Sun–Earth L2.</p>
+            <a class="action" href="#simulations">Browse simulations <span aria-hidden="true">↓</span></a>
+          </div>
+        </div>
+      </section>
+      <section class="atlas-index" id="simulations" aria-labelledby="index-title">
+        <div class="wrap">
+          <div class="index-heading">
+            <h2 id="index-title">Simulations</h2>
+            <span class="eyebrow">01 — 02</span>
+          </div>
+          <div class="mission-grid">
+            <a class="mission card" href="/backhole">
+              <div class="mission-image"><img src="/media/kerr.webp" alt="" loading="lazy" /></div>
+              <div class="mission-copy">
+                <p class="eyebrow">01 / General relativity</p>
+                <h3>Kerr Black Hole</h3>
+                <p>Trace how a black hole bends starlight and the glow of its accretion disk.</p>
+                <span class="mission-arrow" aria-hidden="true">↗</span>
+              </div>
+            </a>
+            <a class="mission card" href="/jwst">
+              <div class="mission-image"><img class="webb-thumbnail" src="/media/webb.webp" alt="" loading="lazy" /></div>
+              <div class="mission-copy">
+                <p class="eyebrow">02 / Orbital mechanics</p>
+                <h3>James Webb Space Telescope</h3>
+                <p>Follow Webb around L2 and inspect the mirrors, instruments, and sunshield.</p>
+                <span class="mission-arrow" aria-hidden="true">↗</span>
+              </div>
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap site-footer">
+      <span>Objects in the Sky</span>
+      <span>Imagery: <a href="https://science.nasa.gov/asset/webb/cosmic-cliffs-in-the-carina-nebula-nircam-image/">NASA, ESA, CSA, STScI</a> · <a href="https://science.nasa.gov/asset/webb/james-webb-space-telescope-artist-conception/">NASA-GSFC, Adriana Gutierrez</a></span>
+    </footer>
   </body>
 </html>

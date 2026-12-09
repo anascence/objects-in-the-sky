@@ -1,0 +1,85 @@
+:root {
+  color-scheme: dark;
+  --page: #090c12;
+  --panel: #111620;
+  --ink: #f7f2eb;
+  --muted: #aab4c1;
+  --line: #2a3241;
+  --accent: #f0bd83;
+  --serif: Georgia, "Times New Roman", serif;
+  --gutter: clamp(20px, 5vw, 80px);
+  font: 16px/1.5 system-ui, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; background: var(--page); color: var(--ink) }
+button, select, input { font: inherit }
+a { color: inherit; text-decoration: none }
+button { cursor: pointer }
+img { display: block; max-width: 100% }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px }
+.wrap { width: min(100% - var(--gutter) * 2, 1280px); margin-inline: auto }
+.site-header { background: var(--page); border-bottom: 1px solid var(--line); position: relative; z-index: 3 }
+.atlas-home .site-header { position: sticky; top: 0 }
+.header-inner, .brand, .site-header nav { display: flex; align-items: center }
+.header-inner { justify-content: space-between; min-height: 65px; gap: 16px }
+.brand { gap: 11px; font-size: .96rem; font-weight: 650; letter-spacing: -.025em; min-height: 44px }
+.brand img { width: 30px; height: 30px }
+.site-header nav { gap: clamp(16px, 3vw, 36px) }
+.site-header nav a { color: var(--muted); font-size: .9rem; display: flex; align-items: center; min-height: 44px }
+.site-header nav a:hover, .site-header nav a[aria-current] { color: var(--accent) }
+.skip-link { position: absolute; z-index: 4; left: var(--gutter); top: 10px; padding: 10px; background: var(--page); transform: translateY(-200%) }
+.skip-link:focus { transform: none }
+.eyebrow { color: var(--accent); font-size: .82rem; font-weight: 600; letter-spacing: .075em; margin: 0 }
+.index-dot { display: inline-block; vertical-align: .08em; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 10px }
+
+.atlas-hero { position: relative; display: grid; align-items: center; min-height: calc(100svh - 66px); isolation: isolate; overflow: clip }
+.hero-image { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 66% center }
+.atlas-hero::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, #090c12 5%, #090c12f2 26%, #090c12ae 48%, #090c121a 78%), linear-gradient(0deg, #090c12 0%, transparent 28%); }
+.hero-inner { padding-block: 72px 94px }
+.hero-copy { max-width: 620px }
+.hero-copy h1 { margin: 20px 0 24px; font: 400 clamp(4.05rem, 9.5vw, 9.6rem)/.87 var(--serif); letter-spacing: -.079em }
+.hero-copy > p:not(.eyebrow) { max-width: 36ch; color: #e0dfe1; font-size: clamp(1.02rem, 1.65vw, 1.3rem); margin: 30px 0 }
+.action { display: inline-flex; min-height: 48px; align-items: center; justify-content: space-between; gap: 24px; padding: 0 16px; background: var(--accent); color: #1d140b; border-radius: 6px; font-size: .88rem; font-weight: 700 }
+.action:hover { background: #ffe0ba; transform: translateY(-2px) }
+[data-enter] .hero-copy { animation: enter .63s ease-out both }
+@keyframes enter { from { opacity: 0; transform: translateY(10px) } }
+
+.atlas-index { background: #0c1018; padding-block: clamp(52px, 5vw, 64px); min-height: calc(100svh - 66px); scroll-margin-top: 66px }
+.index-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: clamp(24px, 4vw, 44px) }
+.index-heading h2 { font: 400 clamp(2.4rem, 5.2vw, 5.25rem)/1 var(--serif); letter-spacing: -.065em; margin: 0 }
+.mission-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px }
+.mission { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); overflow: hidden }
+.mission:hover { transform: translateY(-2px); border-color: var(--accent) }
+.mission-image { aspect-ratio: 1.65; overflow: hidden; background: #05070a }
+.mission-image img { width: 100%; height: 100%; object-fit: cover }
+.mission-image .webb-thumbnail { object-position: center 52% }
+.mission:hover img { transform: scale(1.025) }
+.mission-copy { position: relative; padding: clamp(20px, 3vw, 35px) }
+.mission-copy h3 { font: 400 clamp(1.6rem, 2.7vw, 2.6rem)/1.07 var(--serif); letter-spacing: -.035em; margin: 8px 32px 8px 0 }
+.mission-copy p:not(.eyebrow) { color: var(--muted); max-width: 42ch; margin: 0 22px 0 0 }
+.mission-arrow { position: absolute; right: 22px; top: 24px; color: var(--accent); font-size: 1.25rem }
+.site-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: .8rem; padding-block: 28px }
+.site-footer a:hover { text-decoration: underline }
+.action, .mission, .mission-image img { transition: transform .2s ease, background-color .2s ease, border-color .2s ease }
+
+@media (min-width: 681px) and (max-width: 900px) {
+  .mission-image { aspect-ratio: 1.15 }
+}
+
+@media (max-width: 680px) {
+  .brand { gap: 7px; font-size: .88rem }
+  .brand img { width: 24px; height: 24px }
+  .atlas-hero { align-items: end }
+  .hero-image { object-position: 62% center }
+  .atlas-hero::before { background: linear-gradient(0deg, #090c12 2%, #090c12f2 22%, #090c12b8 45%, #090c120e 82%) }
+  .hero-inner { padding-block: 70px 48px }
+  .hero-copy h1 { font-size: clamp(3.35rem, 14vw, 6rem) }
+  .hero-copy > p:not(.eyebrow) { margin-block: 22px }
+  .mission-grid { grid-template-columns: 1fr }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important }
+}
