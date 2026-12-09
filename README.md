@@ -1,0 +1,84 @@
+# Kerr black hole: a real-time relativistic ray tracer
+
+A WebGL2 simulation of a spinning (Kerr) black hole with a thin accretion disk.
+Every pixel integrates an exact null geodesic of the Kerr metric on the GPU, so
+lensing, the shadow, the photon ring, frame dragging and the disk's Doppler and
+gravitational shifts all come out of the equations rather than being painted on.
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm test         # physics checks against analytic results
+npm run build    # static bundle in dist/
+```
+
+Drag to orbit, scroll or pinch to zoom. The panel on the right has presets and
+all physical parameters; the HUD on the left shows the derived quantities.
+
+## Physics
+
+Geometrized units, G = c = M = 1, Boyer–Lindquist coordinates.
+
+**Geodesics.** Photons are traced backwards from the camera with the
+Hamiltonian H = ½ g^μν p_μ p_ν = 0, using the separable form
+
+    2ΣH = Δ p_r² + p_θ² − P²/Δ + (L − a sin²θ)²/sin²θ,   P = r² + a² − aL,
+
+with the energy E = 1 and the axial angular momentum L conserved. The state
+(r, θ, φ, p_r, p_θ) is advanced with adaptive Dormand–Prince 5(4) (tolerance
+1e-4 by default). Rays stop when they escape (r > 45 M or beyond the camera),
+cross the horizon, or move inward inside the prograde photon orbit, from which
+no photon can come back out.
+
+**Camera.** The observer is a zero-angular-momentum observer (ZAMO), so it is
+valid anywhere outside the horizon, including inside the ergosphere. Pixel
+directions are built in its local orthonormal frame, which gives the correct
+aberration from frame dragging and the observer's own gravitational blueshift.
+
+**Accretion disk.** A geometrically thin, optically thick Novikov–Thorne disk
+from the ISCO (Bardeen–Press–Teukolsky) outwards, with the Page–Thorne flux
+F(r). The local temperature is T ∝ F^¼. Gas follows Keplerian orbits
+Ω = 1/(r^{3/2} + a), and each crossing uses the exact frequency ratio
+
+    g = E_obs / E_emit = (1/E_cam) / (u^t (1 − Ω L)),
+
+which combines Doppler beaming, transverse Doppler and gravitational redshift.
+Since I_ν/ν³ is invariant, a blackbody at T is seen as a blackbody at gT. Colours
+come from integrating the Planck spectrum against the CIE 1931 colour matching
+functions and converting to linear sRGB. Brightness is the actual visible-band
+luminance (not a T⁴ hack), which is why the receding side and the cool outer
+disk are so much dimmer than the approaching inner edge.
+
+**Sky.** Escaping rays sample a procedural star field (blackbody stars, also
+shifted by the camera's g) and a Milky Way band, or a coordinate grid that
+makes the lensing map visible.
+
+**Not modelled.** The disk is static apart from its orbital motion: there is
+no light-travel-time delay, no disk thickness or self-irradiation, and no
+polarisation. The turbulence texture is cosmetic and is carried along with the
+Keplerian flow.
+
+## Verification
+
+`npm test` checks the JavaScript reference implementation in `src/physics.js`,
+which mirrors the shader:
+
+- horizon, ISCO and photon-orbit radii, and disk efficiency (5.7% for a = 0,
+  32.1% for a = 0.998), against closed forms;
+- the Page–Thorne flux reduces to the Schwarzschild closed form;
+- the shadow edge: critical impact parameter 3√3 M for a = 0, and the prograde
+  and retrograde values for a = 0.9, with both RK4 and the shader's DP45
+  integrator;
+- weak-field deflection 4M/b + 15πM²/(4b²);
+- conservation of H = 0 with fourth-order convergence;
+- the shader integrator stays sub-milliradian (about one pixel) against a 1e-10
+  tolerance reference, including rays that skim the spin axis.
+
+## Layout
+
+    src/physics.js            Kerr quantities, Novikov–Thorne flux, reference integrators
+    src/blackbody.js          Planck → CIE XYZ → sRGB lookup table
+    src/shaders/trace.frag    GPU geodesic tracer, disk and sky
+    src/shaders/*.frag        bloom and tone mapping
+    src/main.js               WebGL setup, controls, HUD
+    test/physics.test.js      physics checks
