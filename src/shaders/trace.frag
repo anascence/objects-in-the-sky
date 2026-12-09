@@ -4,7 +4,7 @@
 // camera in Mino time (d_tau = d_lambda / Sigma) using inverse radius u = 1/r,
 // a unit-sphere direction s (eliminating the polar coordinate singularity), and
 // the frame-dragging azimuth phi_a. Disk crossings add Novikov–Thorne blackbody
-// emission shifted by the exact redshift g = E_obs / E_emit.
+// emission, optionally shifted by the exact redshift g = E_obs / E_emit.
 precision highp float;
 precision highp int;
 
@@ -22,6 +22,7 @@ uniform int uMaxSteps;
 uniform float uStepScale;
 
 uniform int uDiskOn;
+uniform int uOpaquePlunge;
 uniform float uDiskIn;
 uniform float uDiskOut;
 uniform float uDiskTemp;      // peak emitted temperature (K)
@@ -43,7 +44,6 @@ uniform vec2 uBBLogT;         // log10 T range of the table
 uniform int uSkyMode;         // 0 stars, 1 coordinate grid, 2 black
 uniform float uStarDensity;
 uniform float uStarBright;
-uniform float uMilkyWay;
 uniform float uPixelAngle;
 uniform int uDebugSteps;
 
@@ -119,9 +119,12 @@ float diskDensity(float r, float phi, float omega) {
   return clamp(0.32 + 1.15 * n * (0.62 + 0.38 * rings), 0.0, 1.6);
 }
 
-// Returns premultiplied emission (rgb) and opacity (a) of the disk at a crossing.
+// Returns emission (rgb) and opacity (a) of the disk at a crossing.
 vec4 diskEmission(float r, float phi, float L, float gCam) {
-  if (r < uDiskIn || r > uDiskOut) return vec4(0.0);
+  if (r > uDiskOut || r <= uRH) return vec4(0.0);
+  // The ISCO limits the circular-orbit emission, not the absorbing gas.
+  // Model the plunging flow as dark in visible light.
+  if (r < uDiskIn) return vec4(0.0, 0.0, 0.0, uOpaquePlunge == 1 ? uDiskOpacity : 0.0);
   float a = uSpin;
   float omega = 1.0 / (pow(r, 1.5) + a);
   float gtt = -(1.0 - 2.0 / r);
@@ -136,8 +139,10 @@ vec4 diskEmission(float r, float phi, float L, float gCam) {
   float Tobs = uRedshift == 1 ? g * Temit : Temit;
 
   vec3 col = blackbody(Tobs, uDiskLogYRef) * dens;
-  float edge = smoothstep(uDiskOut, uDiskOut * 0.75, r) * smoothstep(uDiskIn, uDiskIn * 1.04, r);
-  float alpha = clamp(uDiskOpacity * edge, 0.0, 1.0);
+  float outer = 1.0 - smoothstep(uDiskOut * 0.75, uDiskOut, r);
+  float inner = smoothstep(uDiskIn, uDiskIn * 1.04, r);
+  float edge = outer * inner;
+  float alpha = uDiskOpacity * (uOpaquePlunge == 1 ? outer : edge);
   return vec4(col * edge, alpha);
 }
 
@@ -171,24 +176,9 @@ vec3 skyColor(vec3 d, float gCam) {
     return (base + line * vec3(0.5, 0.6, 0.9)) * 0.6;
   }
 
-  vec3 col = vec3(0.0);
-  // Two clean, sparse layers of pinpoint stars (no dense white-noise snow).
-  col += starLayer(d, 32.0, 0.058 * uStarDensity, 1.0, 1.0, gCam);
+  // Two sparse layers of pinpoint stars on a black background.
+  vec3 col = starLayer(d, 32.0, 0.058 * uStarDensity, 1.0, 1.0, gCam);
   col += starLayer(d, 72.0, 0.060 * uStarDensity, 0.72, 13.0, gCam) * 0.35;
-
-  // Milky Way: subtle dusty band around a tilted great circle, sampled from uNoise.
-  if (uMilkyWay > 0.001) {
-    vec3 n = normalize(vec3(0.25, 0.9, -0.35));
-    float lat = dot(d, n);
-    if (abs(lat) < 0.6) {
-      float band = exp(-lat * lat * 18.0);
-      vec2 uv = vec2(atan(d.z, d.x) * INV_2PI, lat * 0.8 + 0.5);
-      float neb = textureLod(uNoise, uv * 2.0, 0.0).r;
-      float dust = smoothstep(0.38, 0.72, textureLod(uNoise, uv * 4.0 + 0.31, 0.0).b);
-      vec3 glow = mix(vec3(0.55, 0.45, 0.38), vec3(0.35, 0.42, 0.6), neb);
-      col += uMilkyWay * band * glow * (0.2 + 0.8 * neb * neb) * (1.0 - 0.7 * dust) * 0.09;
-    }
-  }
   return col * uStarBright;
 }
 
@@ -287,7 +277,7 @@ vec3 traceRay(vec2 fragCoord, CamFrame cam, out int fate, out int crossings, out
     );
 
     // Equatorial plane is simply s.y == 0.
-    if (uDiskOn == 1 && st.s.y * ns.s.y < 0.0) {
+    if (uDiskOn == 1 && uDiskOpacity > 0.0 && st.s.y * ns.s.y < 0.0) {
       crossings++;
       float t = st.s.y / (st.s.y - ns.s.y);
       for (int j = 0; j < 3; j++) {

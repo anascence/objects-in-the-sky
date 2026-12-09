@@ -57,8 +57,9 @@ const params = {
   diskOuter: 22,
   diskTemp: 9000,
   diskOpacity: 1,
+  opaquePlunge: true,
   turbulence: 0.85,
-  redshift: true,
+  redshift: false,
   camR: 45,
   camInclination: 82,
   camAzimuth: 0,
@@ -69,10 +70,9 @@ const params = {
   sky: 'Stars',
   starDensity: 1,
   starBrightness: 1,
-  milkyWay: 0.45,
   toneMap: 'Hue-preserving',
   exposure: 1.6,
-  bloom: 0.1,
+  bloom: 0,
   renderScale: defaultRenderScale(),
   adaptive: true,
   stepScale: 0.45,
@@ -179,7 +179,7 @@ function minCameraRadius() {
 const gui = new GUI({ title: 'Kerr black hole' });
 
 const base = {
-  spin: 0.94, camInclination: 82, camR: 45, fov: 45, redshift: true, diskTemp: 9000,
+  spin: 0.94, camInclination: 82, camR: 45, fov: 45, redshift: false, diskTemp: 9000,
   exposure: 1.6, sky: 'Stars', diskOn: true, diskOuter: 22,
 };
 const presets = {
@@ -188,7 +188,7 @@ const presets = {
   'Near-extremal edge-on': { ...base, spin: 0.998, camInclination: 89.5, camR: 40, fov: 38 },
   'Face-on': { ...base, camInclination: 6, camR: 50 },
   'Retrograde disk': { ...base, spin: -0.9 },
-  'Interstellar look (no Doppler)': { ...base, spin: 0.99, camInclination: 86, camR: 40, redshift: false, diskTemp: 4500, exposure: 1.4 },
+  'Interstellar look (no Doppler)': { ...base, spin: 0.99, camInclination: 86, camR: 40, diskTemp: 4500, exposure: 1.4 },
   'Pure lensing (grid sky)': { ...base, camInclination: 85, camR: 25, fov: 60, sky: 'Coordinate grid', diskOn: false },
 };
 const presetState = { preset: 'Default (a = 0.94)' };
@@ -211,6 +211,7 @@ fDisk.add(params, 'diskOuter', 8, 60, 0.5).name('outer radius (M)').onChange(upd
 fDisk.add(params, 'diskTemp', 1500, 40000, 100).name('peak temperature (K)').onChange(updateDerived);
 fDisk.add(params, 'redshift').name('Doppler + gravitational shift');
 fDisk.add(params, 'diskOpacity', 0, 1, 0.01).name('opacity');
+fDisk.add(params, 'opaquePlunge').name('absorb inside ISCO');
 fDisk.add(params, 'turbulence', 0, 1, 0.01).name('turbulence');
 
 const fCam = gui.addFolder('Camera (ZAMO observer)');
@@ -229,7 +230,6 @@ const fSky = gui.addFolder('Sky');
 fSky.add(params, 'sky', Object.keys(SKY_MODES)).name('background');
 fSky.add(params, 'starDensity', 0, 2, 0.05).name('star density');
 fSky.add(params, 'starBrightness', 0, 4, 0.01).name('star brightness');
-fSky.add(params, 'milkyWay', 0, 3, 0.01).name('milky way');
 
 const fRender = gui.addFolder('Rendering');
 fRender.add(params, 'toneMap', Object.keys(TONE_MAPS)).name('tone mapping');
@@ -258,7 +258,7 @@ function updateHud(fps) {
       <tr><td>inner horizon r<sub>&minus;</sub></td><td>${fmt(d.rIn)} M</td></tr>
       <tr><td>ergosphere (equator)</td><td>${fmt(K.ergosphereRadius(d.a, Math.PI / 2))} M</td></tr>
       <tr><td>photon orbit pro / retro</td><td>${fmt(d.rphPro, 2)} / ${fmt(d.rphRetro, 2)} M</td></tr>
-      <tr><td>ISCO (disk inner edge)</td><td>${fmt(d.isco)} M</td></tr>
+      <tr><td>ISCO (emission inner edge)</td><td>${fmt(d.isco)} M</td></tr>
       <tr><td>peak disk flux at</td><td>${fmt(d.peakR, 2)} M</td></tr>
       <tr><td>horizon &Omega;<sub>H</sub></td><td>${fmt(d.omegaH, 4)} c&sup3;/GM</td></tr>
       <tr><td>disk efficiency &eta;</td><td>${fmt(d.eta * 100, 1)} %</td></tr>
@@ -333,6 +333,7 @@ function renderFrame(now) {
     uMaxSteps: params.maxSteps,
     uStepScale: params.stepScale,
     uDiskOn: params.diskOn ? 1 : 0,
+    uOpaquePlunge: params.opaquePlunge ? 1 : 0,
     uDiskIn: d.isco,
     uDiskOut: params.diskOuter,
     uDiskTemp: params.diskTemp,
@@ -350,15 +351,14 @@ function renderFrame(now) {
     uSkyMode: SKY_MODES[params.sky],
     uStarDensity: params.starDensity,
     uStarBright: params.starBrightness,
-    uMilkyWay: params.milkyWay,
     uPixelAngle: (2 * Math.tan(fovRad / 2)) / hdr.height,
     uDebugSteps: window.__bh?.debugSteps | 0,
   };
   tracer.use(traceUniforms);
   drawFullscreen(hdrRaw);
 
-  // Pass 2: 4 extra rotated-grid subpixel rays only on shadow-edge / n>=2
-  // photon-ring pixels flagged in hdrRaw.a (~0.1-1% of the screen).
+  // Pass 2: supersample shadow-edge and higher-order photon-ring pixels
+  // flagged in hdrRaw.a.
   gl.activeTexture(gl.TEXTURE2);
   gl.bindTexture(gl.TEXTURE_2D, hdrRaw.tex);
   tracerAA.use({ ...traceUniforms, uPrev: 2 });

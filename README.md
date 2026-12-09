@@ -39,10 +39,15 @@ valid anywhere outside the horizon, including inside the ergosphere. Pixel
 directions are built in its local orthonormal frame, which gives the correct
 aberration from frame dragging and the observer's own gravitational blueshift.
 
-**Accretion disk.** A geometrically thin, optically thick Novikov–Thorne disk
-from the ISCO (Bardeen–Press–Teukolsky) outwards, with the Page–Thorne flux
-F(r). The local temperature is T ∝ F^¼. Gas follows Keplerian orbits
-Ω = 1/(r^{3/2} + a), and each crossing uses the exact frequency ratio
+**Accretion disk.** A geometrically thin Novikov–Thorne disk emits from the
+ISCO (Bardeen–Press–Teukolsky) outwards, with the Page–Thorne flux F(r).
+By default, gas between the horizon and the ISCO absorbs light at the disk's
+configured opacity but does not emit. This is a simplified plunging-flow model;
+turn off **absorb inside ISCO** to compare with a disk truncated at the ISCO.
+The local temperature is T ∝ F^¼. Outside the ISCO, gas follows Keplerian orbits
+Ω = 1/(r^{3/2} + a). The default view uses emitter-frame colours and brightness
+so the approaching side doesn't overpower the receding side. Enable
+**Doppler + gravitational shift** to apply the exact frequency ratio at disk crossings:
 
     g = E_obs / E_emit = (1/E_cam) / (u^t (1 − Ω L)),
 
@@ -53,9 +58,10 @@ functions and converting to linear sRGB. Brightness is the actual visible-band
 luminance (not a T⁴ hack), which is why the receding side and the cool outer
 disk are so much dimmer than the approaching inner edge.
 
-**Sky.** Escaping rays sample a procedural star field (blackbody stars, also
-shifted by the camera's g) and a Milky Way band, or a coordinate grid that
-makes the lensing map visible.
+**Sky.** Escaping rays sample blackbody stars on a black background, shifted by
+the camera's g, or a coordinate grid that makes the lensing map visible.
+Bloom is off by default to keep the disk and stars from adding a diffuse glow
+to the surrounding sky.
 
 **Not modelled.** The disk is static apart from its orbital motion: there is
 no light-travel-time delay, no disk thickness or self-irradiation, and no

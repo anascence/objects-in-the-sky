@@ -67,8 +67,8 @@ export function createDataTexture1D(gl, data, size) {
   return tex;
 }
 
-// Seamless tileable 2D RGBA fBm texture for disk turbulence and Milky Way
-// clouds, replacing costly per-pixel 3D fBm hash loops with hardware fetches.
+// Seamless tileable 2D RGBA fBm texture for disk turbulence, replacing costly
+// per-pixel 3D fBm hash loops with hardware fetches.
 export function createNoiseTexture(gl, size = 256) {
   const hash = (ix, iy, seed) => {
     let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041);
