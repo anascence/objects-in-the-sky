@@ -66,3 +66,56 @@ export function createDataTexture1D(gl, data, size) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   return tex;
 }
+
+// Seamless tileable 2D RGBA fBm texture for disk turbulence and Milky Way
+// clouds, replacing costly per-pixel 3D fBm hash loops with hardware fetches.
+export function createNoiseTexture(gl, size = 256) {
+  const hash = (ix, iy, seed) => {
+    let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+  };
+  const tileNoise = (x, y, period, seed) => {
+    const px = ((x % period) + period) % period;
+    const py = ((y % period) + period) % period;
+    const ix = Math.floor(px), iy = Math.floor(py);
+    const fx = px - ix, fy = py - iy;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const ix1 = (ix + 1) % period, iy1 = (iy + 1) % period;
+    const a = hash(ix, iy, seed), b = hash(ix1, iy, seed);
+    const c = hash(ix, iy1, seed), d = hash(ix1, iy1, seed);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  };
+  const fbm = (u, v, baseFreq, octaves, seed) => {
+    let sum = 0, amp = 0.5, norm = 0, freq = baseFreq;
+    for (let o = 0; o < octaves; o++) {
+      sum += amp * tileNoise(u * freq, v * freq, freq, seed + o * 31);
+      norm += amp;
+      amp *= 0.5;
+      freq *= 2;
+    }
+    return sum / norm;
+  };
+
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const o = (y * size + x) * 4;
+      data[o] = Math.round(fbm(u, v, 8, 4, 1) * 255);
+      data[o + 1] = Math.round(fbm(u, v, 8, 4, 97) * 255);
+      data[o + 2] = Math.round(fbm(u, v, 16, 4, 211) * 255);
+      data[o + 3] = Math.round(fbm(u, v, 4, 3, 353) * 255);
+    }
+  }
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  return tex;
+}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   horizonRadius, iscoRadius, photonOrbitRadius, criticalImpactParameter, diskEfficiency,
   novikovThorneCoefficients, novikovThorneFlux, novikovThorneMax, tracePhoton, hamiltonian,
-  initialPhoton, traceDopri,
+  initialPhoton, traceDopri, traceSphereRK4,
 } from '../src/physics.js';
 import { blackbodyXYZ, xyzToLinearSRGB } from '../src/blackbody.js';
 
@@ -142,6 +142,42 @@ test('shader integrator reproduces the Kerr shadow edge', () => {
   };
   close(bisect(2.5, 4.5), criticalImpactParameter(a, true), 5e-3, 'prograde b_c');
   close(bisect(-6, -8), criticalImpactParameter(a, false), 5e-3, 'retrograde b_c');
+});
+
+test('shader integrator (Mino-time sphere RK4) is sub-milliradian accurate, including poles', () => {
+  const a = 0.94, r0 = 25, th0 = (85 * Math.PI) / 180, tanH = Math.tan((22.5 * Math.PI) / 180);
+  const errors = [];
+  let mismatches = 0;
+  const xs = [-0.9, -0.5, -0.2, -0.004, -0.001, 0, 0.0005, 0.002, 0.2, 0.5, 0.9];
+  for (const x of xs) {
+    for (const yv of [-0.9, -0.45, 0, 0.3, 0.6, 0.95]) {
+      const n = [-1, -yv * tanH, x * tanH];
+      const len = Math.hypot(...n);
+      const { y, L } = initialPhoton(r0, th0, n.map((v) => v / len), a);
+      const fast = traceSphereRK4(y, L, a);
+      const ref = traceDopri(y, L, a, { tol: 1e-10, rEscape: 5000, maxSteps: 200000 });
+      if (fast.fate !== ref.fate) { mismatches++; continue; }
+      if (fast.fate === 'escaped') {
+        errors.push(Math.acos(Math.min(1, fast.dir.reduce((s, v, i) => s + v * ref.dir[i], 0))));
+      }
+    }
+  }
+  const mean = errors.reduce((s, e) => s + e, 0) / errors.length;
+  assert.equal(mismatches, 0);
+  assert.ok(mean < 1e-3, `mean error ${mean}`);
+  assert.ok(Math.max(...errors) < 2e-3, `worst error ${Math.max(...errors)}`);
+});
+
+test('shader integrator (Mino-time sphere RK4) reproduces the Kerr shadow edge', () => {
+  for (const a of [0, 0.9, 0.998]) {
+    const cap = (b) => traceSphereRK4(incomingPhoton(b, a, 500), b, a, { maxSteps: 400 }).fate === 'captured';
+    const bisect = (lo, hi) => {
+      for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (cap(m)) lo = m; else hi = m; }
+      return (lo + hi) / 2;
+    };
+    close(bisect(1.5, 6), criticalImpactParameter(a, true), 2e-3, `prograde b_c a=${a}`);
+    close(bisect(-4, -8), criticalImpactParameter(a, false), 2e-3, `retrograde b_c a=${a}`);
+  }
 });
 
 test('blackbody colours: 6500 K is near white, 2000 K is orange', () => {

@@ -1,7 +1,7 @@
 import GUI from 'lil-gui';
 import * as K from './physics.js';
 import { blackbodyTable, BB_LOG_T_MIN, BB_LOG_T_MAX, log10Luminance } from './blackbody.js';
-import { createProgram, createTarget, createDataTexture1D } from './gl.js';
+import { createProgram, createTarget, createDataTexture1D, createNoiseTexture } from './gl.js';
 import vertSrc from './shaders/fullscreen.vert?raw';
 import traceSrc from './shaders/trace.frag?raw';
 import downSrc from './shaders/downsample.frag?raw';
@@ -39,7 +39,15 @@ try {
 
 const BB_SIZE = 1024;
 const bbTexture = createDataTexture1D(gl, blackbodyTable(BB_SIZE), BB_SIZE);
+const noiseTexture = createNoiseTexture(gl, 256);
 const vao = gl.createVertexArray();
+
+// Initial renderScale capped to ~800k pixels so high-DPI / 4K screens start smooth.
+function defaultRenderScale() {
+  const dpr = window.devicePixelRatio || 1;
+  const px = Math.max(1, window.innerWidth * dpr * window.innerHeight * dpr);
+  return Math.min(1, Math.max(0.35, Math.round(Math.sqrt(800000 / px) * 20) / 20));
+}
 
 // ---------------------------------------------------------------- parameters
 const params = {
@@ -58,15 +66,16 @@ const params = {
   timeScale: 12,
   paused: false,
   sky: 'Stars',
+  starDensity: 1,
   starBrightness: 1,
-  milkyWay: 1,
+  milkyWay: 0.45,
   toneMap: 'Hue-preserving',
   exposure: 1.6,
   bloom: 0.1,
-  renderScale: Math.min(1, 1.25 / (window.devicePixelRatio || 1)),
+  renderScale: defaultRenderScale(),
   adaptive: true,
-  maxSteps: 400,
-  accuracy: 4,
+  stepScale: 0.45,
+  maxSteps: 160,
 };
 
 const SKY_MODES = { Stars: 0, 'Coordinate grid': 1, Black: 2 };
@@ -115,7 +124,7 @@ function resize() {
   hdr = createTarget(gl, rw, rh);
   mips = [];
   let mw = rw, mh = rh;
-  for (let i = 0; i < 6 && mw > 8 && mh > 8; i++) {
+  for (let i = 0; i < 4 && mw > 8 && mh > 8; i++) {
     mw = Math.max(1, mw >> 1);
     mh = Math.max(1, mh >> 1);
     mips.push(createTarget(gl, mw, mh));
@@ -214,6 +223,7 @@ fTime.add(params, 'paused').name('paused');
 
 const fSky = gui.addFolder('Sky');
 fSky.add(params, 'sky', Object.keys(SKY_MODES)).name('background');
+fSky.add(params, 'starDensity', 0, 2, 0.05).name('star density');
 fSky.add(params, 'starBrightness', 0, 4, 0.01).name('star brightness');
 fSky.add(params, 'milkyWay', 0, 3, 0.01).name('milky way');
 
@@ -221,10 +231,10 @@ const fRender = gui.addFolder('Rendering');
 fRender.add(params, 'toneMap', Object.keys(TONE_MAPS)).name('tone mapping');
 fRender.add(params, 'exposure', 0.05, 8, 0.01).name('exposure');
 fRender.add(params, 'bloom', 0, 0.5, 0.005).name('bloom');
-fRender.add(params, 'renderScale', 0.2, 2, 0.05).name('resolution scale').listen();
+fRender.add(params, 'renderScale', 0.2, 1.5, 0.05).name('resolution scale').listen();
 fRender.add(params, 'adaptive').name('adaptive resolution');
-fRender.add(params, 'accuracy', 2.5, 6, 0.1).name('accuracy (-log10 tol)');
-fRender.add(params, 'maxSteps', 50, 2000, 10).name('max steps / ray');
+fRender.add(params, 'stepScale', 0.15, 0.7, 0.01).name('RK4 step scale');
+fRender.add(params, 'maxSteps', 40, 400, 10).name('max steps / ray');
 fRender.add({ screenshot: () => { wantScreenshot = true; } }, 'screenshot').name('save screenshot');
 
 if (window.innerWidth < 700) gui.close();
@@ -272,21 +282,15 @@ function drawFullscreen(target) {
 const startTime = performance.now();
 
 function adaptResolution(now) {
-  // The first frames include shader warm-up and are not representative.
-  if (!params.adaptive || now - lastAdapt < 1200 || now - startTime < 2500) return;
+  if (!params.adaptive || now - lastAdapt < 600 || now - startTime < 900) return;
   lastAdapt = now;
   let s = params.renderScale;
-  if (fps < 28) s *= 0.85;
-  else if (fps > 55 && s < 1) s *= 1.08;
+  if (fps < 42) s *= fps < 25 ? 0.8 : 0.9;
+  else if (fps > 56 && s < 1) s *= 1.05;
   params.renderScale = Math.min(1, Math.max(0.25, Math.round(s * 100) / 100));
 }
 
-function frame(now) {
-  if (window.__bh?.halt) {
-    last = now;
-    requestAnimationFrame(frame);
-    return;
-  }
+function renderFrame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   fpsAccum += dt;
@@ -312,31 +316,35 @@ function frame(now) {
 
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, bbTexture);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, noiseTexture);
   tracer.use({
     uResolution: [hdr.width, hdr.height],
     uTime: simTime,
     uSpin: d.a,
     uRH: d.rH,
+    uRPhoton: K.photonOrbitRadius(Math.abs(d.a), true),
     uCam: [params.camR, theta, (params.camAzimuth * Math.PI) / 180],
     uTanHalfFov: Math.tan(fovRad / 2),
     uMaxSteps: params.maxSteps,
-    uTolerance: 10 ** -params.accuracy,
-    uEscapeR: Math.max(45, params.camR + 10),
-    uRPhoton: K.photonOrbitRadius(Math.abs(d.a), true),
+    uStepScale: params.stepScale,
     uDiskOn: params.diskOn ? 1 : 0,
     uDiskIn: d.isco,
     uDiskOut: params.diskOuter,
     uDiskTemp: params.diskTemp,
     uFluxNorm: d.fluxNorm,
     uNT: [d.nt.x0, d.nt.x1, d.nt.x2, d.nt.x3],
+    uNTCoeff: [d.nt.c1, d.nt.c2, d.nt.c3],
     uNTSpin: d.nt.a,
     uDiskOpacity: params.diskOpacity,
     uDiskTurb: params.turbulence,
     uDiskLogYRef: d.logYRef,
     uRedshift: params.redshift ? 1 : 0,
     uBlackbody: 0,
+    uNoise: 1,
     uBBLogT: [BB_LOG_T_MIN, BB_LOG_T_MAX],
     uSkyMode: SKY_MODES[params.sky],
+    uStarDensity: params.starDensity,
     uStarBright: params.starBrightness,
     uMilkyWay: params.milkyWay,
     uPixelAngle: (2 * Math.tan(fovRad / 2)) / hdr.height,
@@ -345,30 +353,34 @@ function frame(now) {
   drawFullscreen(hdr);
 
   // Bloom: progressive downsample, then tent upsample with additive blending.
-  let src = hdr;
-  mips.forEach((m, i) => {
-    gl.bindTexture(gl.TEXTURE_2D, src.tex);
-    down.use({ uSrc: 0, uTexel: [1 / src.width, 1 / src.height], uKaris: i === 0 ? 1 : 0 });
-    drawFullscreen(m);
-    src = m;
-  });
-  gl.enable(gl.BLEND);
-  gl.blendFunc(gl.ONE, gl.ONE);
-  for (let i = mips.length - 1; i > 0; i--) {
-    gl.bindTexture(gl.TEXTURE_2D, mips[i].tex);
-    up.use({ uSrc: 0, uTexel: [1 / mips[i].width, 1 / mips[i].height], uRadius: 1 });
-    drawFullscreen(mips[i - 1]);
+  const doBloom = params.bloom > 0.001;
+  if (doBloom) {
+    gl.activeTexture(gl.TEXTURE0);
+    let src = hdr;
+    mips.forEach((m, i) => {
+      gl.bindTexture(gl.TEXTURE_2D, src.tex);
+      down.use({ uSrc: 0, uTexel: [1 / src.width, 1 / src.height], uKaris: i === 0 ? 1 : 0 });
+      drawFullscreen(m);
+      src = m;
+    });
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    for (let i = mips.length - 1; i > 0; i--) {
+      gl.bindTexture(gl.TEXTURE_2D, mips[i].tex);
+      up.use({ uSrc: 0, uTexel: [1 / mips[i].width, 1 / mips[i].height], uRadius: 1 });
+      drawFullscreen(mips[i - 1]);
+    }
+    gl.disable(gl.BLEND);
   }
-  gl.disable(gl.BLEND);
 
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, hdr.tex);
   gl.activeTexture(gl.TEXTURE1);
-  gl.bindTexture(gl.TEXTURE_2D, mips[0].tex);
+  gl.bindTexture(gl.TEXTURE_2D, doBloom ? mips[0].tex : hdr.tex);
   composite.use({
     uHdr: 0,
     uBloom: 1,
-    uBloomStrength: params.bloom,
+    uBloomStrength: doBloom ? params.bloom : 0,
     uBloomLevels: mips.length,
     uExposure: params.exposure,
     uToneMap: TONE_MAPS[params.toneMap],
@@ -389,6 +401,15 @@ function frame(now) {
     lastHud = now;
     updateHud(fps);
   }
+}
+
+function frame(now) {
+  if (window.__bh?.halt) {
+    last = now;
+    requestAnimationFrame(frame);
+    return;
+  }
+  renderFrame(now);
   requestAnimationFrame(frame);
 }
 
@@ -397,6 +418,21 @@ requestAnimationFrame(frame);
 if (import.meta.env.DEV) {
   window.__bh = {
     params, updateDerived, gui, presets,
+    bench(n = 20) {
+      renderFrame(performance.now());
+      gl.finish();
+      const t0 = performance.now();
+      for (let i = 0; i < n; i++) renderFrame(performance.now());
+      gl.finish();
+      const ms = (performance.now() - t0) / n;
+      updateHud(1000 / ms);
+      return { width: hdr.width, height: hdr.height, ms: +ms.toFixed(2), fps: +(1000 / ms).toFixed(1) };
+    },
+    snapshot() {
+      renderFrame(performance.now());
+      gl.finish();
+      return canvas.toDataURL('image/png');
+    },
     // Reads raw float pixels of the HDR trace target (bottom-left origin).
     readHdr(x, y, w = 1, h = 1) {
       const out = new Float32Array(w * h * 4);

@@ -92,12 +92,16 @@ export function novikovThorneCoefficients(a) {
   // The analytic form has a removable 0/0 at a = 0.
   const s = Math.abs(a) < 1e-6 ? (a < 0 ? -1e-6 : 1e-6) : a;
   const t = Math.acos(s);
+  const x1 = 2 * Math.cos((t - Math.PI) / 3);
+  const x2 = 2 * Math.cos((t + Math.PI) / 3);
+  const x3 = -2 * Math.cos(t / 3);
   return {
     a: s,
     x0: Math.sqrt(iscoRadius(a)),
-    x1: 2 * Math.cos((t - Math.PI) / 3),
-    x2: 2 * Math.cos((t + Math.PI) / 3),
-    x3: -2 * Math.cos(t / 3),
+    x1, x2, x3,
+    c1: (3 * (x1 - s) ** 2) / (x1 * (x1 - x2) * (x1 - x3)),
+    c2: (3 * (x2 - s) ** 2) / (x2 * (x2 - x1) * (x2 - x3)),
+    c3: (3 * (x3 - s) ** 2) / (x3 * (x3 - x1) * (x3 - x2)),
   };
 }
 
@@ -256,6 +260,75 @@ export function traceDopri(y0, L, a, { tol = 1e-4, rEscape = 45, maxSteps = 400 
     if (y[0] > rEscape && y[3] > 0) return { fate: 'escaped', y, steps: i + 1, dir: cartesianDirection(y, k1, a) };
   }
   return { fate: 'undetermined', y, steps: maxSteps };
+}
+
+// Singularity-free Kerr null geodesic integrator in Mino time (d_tau = d_lambda / Sigma)
+// with inverse radius u = 1/r, unit-sphere direction s = (sin th cos ph_L, cos th, sin th sin ph_L),
+// and frame-dragging azimuth ph_a (exact match to src/shaders/trace.frag).
+export function traceSphereRK4(y0, L, a, { stepScale = 0.45, maxSteps = 200 } = {}) {
+  const [r, th, ph, pr, pth] = y0;
+  const rH = horizonRadius(a);
+  const rPh = photonOrbitRadius(Math.abs(a), true);
+  const uH = 1 / (rH + 0.005);
+  const uPh = 1 / rPh;
+
+  const u0 = 1 / r;
+  const st0 = Math.sin(th), ct0 = Math.cos(th), sp0 = Math.sin(ph), cp0 = Math.cos(ph);
+  const a2 = a * a;
+  const vu0 = -(1 - 2 * u0 + a2 * u0 * u0) * pr;
+  const sx0 = st0 * cp0, sy0 = ct0, sz0 = st0 * sp0;
+  const lOverS = L / Math.max(st0, 1e-30);
+  const vx0 = ct0 * cp0 * pth - lOverS * sp0;
+  const vy0 = -st0 * pth;
+  const vz0 = ct0 * sp0 * pth + lOverS * cp0;
+  const C0 = vx0 * vx0 + vy0 * vy0 + vz0 * vz0 - a2 * sy0 * sy0;
+  const K = C0 + a2 - 2 * a * L;
+  const c2 = a * (a - L);
+  const A1 = 2 * c2 - K;
+  const A2 = 3 * K;
+  const A3 = 2 * (c2 * c2 - a2 * K);
+  const omegaS = Math.sqrt(Math.max(C0 + a2, 0.1));
+
+  const deriv = (s) => {
+    const [u, vu, sx, sy, sz, vx, vy, vz] = s;
+    const u2 = u * u;
+    const c = -(C0 + 2 * a2 * sy * sy);
+    const D = Math.max(1 - 2 * u + a2 * u2, 1e-9);
+    return [vu, u * (A1 + u * (A2 + u * A3)), vx, vy, vz, c * sx, c * sy + a2 * sy, c * sz, (a * u * (2 - a * L * u)) / D];
+  };
+
+  let s = [u0, vu0, sx0, sy0, sz0, vx0, vy0, vz0, 0];
+  for (let i = 0; i < maxSteps; i++) {
+    const k1 = deriv(s);
+    const rateR = Math.abs(s[1]) / (s[0] + 0.05) + Math.sqrt(Math.max(Math.abs(A1) + s[0] * (2 * A2 + 3 * s[0] * Math.abs(A3)), 0.1));
+    const rateH = s[1] > 0 ? s[1] / Math.max(uH - s[0], 1e-4) : 0;
+    const h = stepScale / Math.max(omegaS, rateR, rateH);
+    const k2 = deriv(s.map((v, j) => v + 0.5 * h * k1[j]));
+    const k3 = deriv(s.map((v, j) => v + 0.5 * h * k2[j]));
+    const k4 = deriv(s.map((v, j) => v + h * k3[j]));
+    const ns = s.map((v, j) => v + (h / 6) * (k1[j] + 2 * k2[j] + 2 * k3[j] + k4[j]));
+    if (ns[0] <= 0) {
+      const kn = deriv(ns);
+      let t = s[0] / (s[0] - ns[0]);
+      for (let j = 0; j < 3; j++) {
+        const t2 = t * t, t3 = t2 * t;
+        const u = (2 * t3 - 3 * t2 + 1) * s[0] + (t3 - 2 * t2 + t) * h * k1[0] + (-2 * t3 + 3 * t2) * ns[0] + (t3 - t2) * h * kn[0];
+        const du = (6 * t2 - 6 * t) * s[0] + (3 * t2 - 4 * t + 1) * h * k1[0] + (-6 * t2 + 6 * t) * ns[0] + (3 * t2 - 2 * t) * h * kn[0];
+        t = Math.max(0, Math.min(1, t - u / (du + 1e-12)));
+      }
+      const t2 = t * t, t3 = t2 * t;
+      const h00 = 2 * t3 - 3 * t2 + 1, h10 = (t3 - 2 * t2 + t) * h, h01 = -2 * t3 + 3 * t2, h11 = (t3 - t2) * h;
+      const hv = (idx) => h00 * s[idx] + h10 * k1[idx] + h01 * ns[idx] + h11 * kn[idx];
+      const sx = hv(2), sy = hv(3), sz = hv(4), pha = hv(8);
+      const cp = Math.cos(pha), sp = Math.sin(pha);
+      const d = [sx * cp - sz * sp, sy, sx * sp + sz * cp];
+      const len = Math.hypot(...d);
+      return { fate: 'escaped', steps: i + 1, dir: d.map((v) => v / len) };
+    }
+    s = ns;
+    if (s[0] >= uH || (s[0] > uPh && s[1] > 0)) return { fate: 'captured', steps: i + 1 };
+  }
+  return { fate: 'undetermined', steps: maxSteps };
 }
 
 // Integrates until the photon falls through the horizon or escapes.

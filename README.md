@@ -19,16 +19,20 @@ all physical parameters; the HUD on the left shows the derived quantities.
 
 Geometrized units, G = c = M = 1, Boyer–Lindquist coordinates.
 
-**Geodesics.** Photons are traced backwards from the camera with the
-Hamiltonian H = ½ g^μν p_μ p_ν = 0, using the separable form
+**Geodesics.** Photons are traced backwards from the camera in Mino time
+(dτ = dλ / Σ) using inverse radius u = 1/r, a unit-sphere direction vector s
+(eliminating the Boyer–Lindquist polar coordinate singularity), and the
+frame-dragging azimuth φ_a:
 
-    2ΣH = Δ p_r² + p_θ² − P²/Δ + (L − a sin²θ)²/sin²θ,   P = r² + a² − aL,
+    u'' = A₁ u + A₂ u² + A₃ u³,     s'' = a² s_y e_y − (C₀ + 2a² s_y²) s,
 
-with the energy E = 1 and the axial angular momentum L conserved. The state
-(r, θ, φ, p_r, p_θ) is advanced with adaptive Dormand–Prince 5(4) (tolerance
-1e-4 by default). Rays stop when they escape (r > 45 M or beyond the camera),
-cross the horizon, or move inward inside the prograde photon orbit, from which
-no photon can come back out.
+    φ_a' = a u (2 − a L u) / (1 − 2u + a²u²),
+
+with the constants A₁, A₂, A₃, C₀ determined once per pixel from the conserved
+energy E = 1, axial angular momentum L and Carter's constant Q_C. Advancing
+with RK4 takes ~11 steps per ray with zero trigonometry inside the loop. Rays
+integrate all the way to r = ∞ (u = 0) in finite Mino time, or stop when they
+cross the horizon or move inward inside the prograde photon orbit.
 
 **Camera.** The observer is a zero-angular-momentum observer (ZAMO), so it is
 valid anywhere outside the horizon, including inside the ergosphere. Pixel
